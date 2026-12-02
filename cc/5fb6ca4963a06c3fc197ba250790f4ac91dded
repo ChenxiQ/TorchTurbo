@@ -1,0 +1,35 @@
+src/torchturbo/models/bailing_hybrid/attention.py
+  s_1d3139c5945dab::t_de18e34801b3cc 142
+  s_1d3139c5945dab::t_78bcc6e36ce11f 190-227,231,234,237
+  s_1d3139c5945dab::t_9ddb68a6569403 134-141
+  s_1d3139c5945dab::t_21bcaa37e82937 54-55,57
+  s_1d3139c5945dab::t_4e50e8302e9e6d 56
+src/torchturbo/ops/providers/npu/kda.py
+  s_1d3139c5945dab::t_6df298a5d97ede 75,89,117,160-162,165-166,186
+  s_1d3139c5945dab::t_224477946875ff 180-184
+src/torchturbo/ops/providers/npu/kda_cp.py
+  s_1d3139c5945dab::t_206ecdc5a1d906 86-90,94-100,102-103,110-118
+  s_1d3139c5945dab::t_a9bc4cef6a5a91 166,168-169
+  s_1d3139c5945dab::t_c92798d2ff5c39 255-256
+  s_1d3139c5945dab::t_464bf0daeeea68 121,125-126,129-132,134-144,147-150,156,162,167,170-172,174-175
+  s_1d3139c5945dab::t_043654904aec01 163-165
+  s_1d3139c5945dab::t_ece9b2c342f5df 161
+  s_1d3139c5945dab::t_c22bdf145400a5 82-85,91-93,101,104-109,119-120,122-124,127-128,133,145-146,151-155,157-160,173,176-177
+  s_1d3139c5945dab::t_e1f236eb0d1a2c 72-74,213-216,218,248-251,253-254,258-259,261-262,264
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cc5fb6ca4963a06c3fc197ba250790f4ac91dded",
+  "prompts": {},
+  "sessions": {
+    "s_1d3139c5945dab": {
+      "agent_id": {
+        "tool": "codefuse",
+        "id": "ea8d7361-7ea0-4c19-90f2-cb54176251e3",
+        "model": "codefuse_official_channel/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "Chenxi Qian <qcx02367502@antgroup.com>"
+    }
+  }
+}
