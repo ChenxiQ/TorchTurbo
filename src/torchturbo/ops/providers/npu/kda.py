@@ -72,7 +72,7 @@ def _cp_forward(
         safe_gate=True, lower_bound=lower_bound,
         A_log=A_log, dt_bias=dt_bias,
     )
-    output, _final_state, gk, aqk, akk, w, u, qg, kg, v_new, h, _h0 = outputs
+    output, _final_state, gk, aqk, akk, w, u, qg, kg, v_new, h, h0 = outputs
 
     ctx.cp_context = cp_context
     ctx.scale = scale
@@ -86,7 +86,7 @@ def _cp_forward(
         ctx.save_for_backward(
             q_hat, k_hat, v_h, g_h, beta_h, A_log, dt_bias,
             gk, aqk, akk, w, u, qg, kg, v_new, h,
-            q_rstd, k_rstd, beta_eff,
+            q_rstd, k_rstd, beta_eff, h0,
         )
 
     if output.dim() == 3:
@@ -114,7 +114,7 @@ def _cp_backward(
     (
         q, k, v, g, beta, A_log, dt_bias,
         gk, aqk, akk, w, u, qg, kg, v_new, h,
-        q_rstd, k_rstd, beta_eff,
+        q_rstd, k_rstd, beta_eff, h0,
     ) = ctx.saved_tensors
     packed = ctx.cu_seqlens is not None
     layout = "NTD" if packed else "BNSD"
@@ -157,9 +157,13 @@ def _cp_backward(
         ctx.cp_context, qg_scan, kg_scan, w_scan, do_scan, dv_scan_in,
         gk_scan, ctx.scale,
     )
+    # The forward scan started from h0, so the reverse scan must too: without
+    # it dhu assumes a zero initial state and dh/dv/dg/dbeta all come out wrong
+    # while dq (which never touches dhu) still matches.
     dh, _dh0, dv_scan = npu_chunk_gated_delta_rule_bwd_dhu(
         qg_scan, kg_scan, w_scan, do_scan, dv_scan_in, ctx.scale, 64,
-        gK=gk_scan, cu_seqlens=ctx.cu_seqlens, chunk_indices=chunk_indices,
+        gK=gk_scan, h0=h0.to(qg_scan.dtype),
+        cu_seqlens=ctx.cu_seqlens, chunk_indices=chunk_indices,
         use_exp2=True, dht=dht,
     )
     if packed:
@@ -173,8 +177,13 @@ def _cp_backward(
         bias = torch.zeros(
             (q.shape[0], q.shape[-1]), dtype=torch.float32, device=q.device,
         )
+    # In sigmoid mode Finalize requires the saved FP32 beta_eff, not the raw
+    # projection beta -- same restriction the single-rank fused backward
+    # satisfies via its beta_eff argument. Feeding raw beta corrupts every
+    # quantity that passes through the sigmoid weight (dv/dg/dbeta) while
+    # leaving dq nearly intact.
     dq_h, dk_h, dv_h, dbeta, dg, dA, dbias = npu_chunk_kda_bwd_finalize(
-        q, k, v, gk, g, beta.float(), A_log, bias, akk, v_new, h, dh,
+        q, k, v, gk, g, beta_eff.float(), A_log, bias, akk, v_new, h, dh,
         dv_scan, d_aqk, dq_raw,
         scale=ctx.scale, lower_bound=ctx.lower_bound, chunk_size=64,
         safe_gate=True, use_gate_in_kernel=ctx.use_gate_in_kernel,

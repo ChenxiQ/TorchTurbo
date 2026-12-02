@@ -51,7 +51,10 @@ def patch_kda_forward(
     # the KDA operator instead of reshuffling q/k/v.
     use_ascendc_cp = use_fla_kcp_ascend and sp_size > 1
     if use_ascendc_cp:
-        from torchturbo.ops.providers.npu.kda_cp import KDAContextParallel
+        from torchturbo.ops.providers.npu.kda_cp import (
+            KDAContextParallel,
+            cp_conv_pad,
+        )
 
     a2a_stream = None
     qkv_events = None
@@ -128,8 +131,15 @@ def patch_kda_forward(
             cp_context = KDAContextParallel.from_global_offsets(
                 offsets, q_len, sp_group,
             )
-            cu_seqlens = torch.tensor(cp_context.cu_seqlens, dtype=torch.int64)
-
+            # CP convolutions only ever see this shard, so they take the
+            # shard's own boundaries; the global packed metadata describes
+            # tokens no local convolution touches.
+            cu_seqlens = torch.tensor(
+                cp_context.cu_seqlens,
+                dtype=torch.int64,
+                device=hidden_states.device,
+            )
+            
         # Each gather launches right after its projection so the exchanges
         # pipeline against the remaining projections and convolutions; the
         # event recorded behind a gather marks its completion, and only its
@@ -177,46 +187,54 @@ def patch_kda_forward(
                 a2a_stream=a2a_stream,
             )
 
+        def conv_forward(hidden: torch.Tensor, conv: nn.Module) -> torch.Tensor:
+            """Convolve one projection, prepending the CP halo when needed.
+
+            The CP leg pads instead of passing ``initial_state`` because the
+            operator mutates its state in place and therefore rejects a state
+            that requires gradients.
+            """
+            weight = get_parameter_local_cp(conv.weight, dim=0).squeeze(1)
+            bias = (
+                get_parameter_local_cp(conv.bias, dim=0)
+                if conv.bias is not None
+                else None
+            )
+            if not use_ascendc_cp:
+                out, _ = ops.causal_conv1d(
+                    x=hidden,
+                    weight=weight,
+                    bias=bias,
+                    activation=conv.activation,
+                    initial_state=None,
+                    output_final_state=False,
+                    packed_params=packed_params,
+                )
+                return out
+
+            padded, local_cu, halo = cp_conv_pad(hidden, conv.weight, cp_context)
+            out, _ = ops.causal_conv1d(
+                x=padded,
+                weight=weight,
+                bias=bias,
+                activation=conv.activation,
+                output_final_state=False,
+                cu_seqlens=torch.tensor(
+                    local_cu, dtype=torch.int64, device=hidden.device,
+                ),
+            )
+            return out[:, halo:]
+
         # Every convolution must reset at the same boundaries as recurrent KDA.
         if sp_size > 1 and not use_ascendc_cp:
             get_device_runtime().current_stream().wait_event(qkv_events[0])
-        q, _ = ops.causal_conv1d(
-            x=q,
-            weight=get_parameter_local_cp(self.q_conv1d.weight, dim=0).squeeze(1),
-            bias=get_parameter_local_cp(self.q_conv1d.bias, dim=0)
-            if self.q_conv1d.bias is not None
-            else None,
-            activation=self.q_conv1d.activation,
-            initial_state=None,
-            output_final_state=False,
-            packed_params=packed_params,
-        )
+        q = conv_forward(q, self.q_conv1d)
         if sp_size > 1 and not use_ascendc_cp:
             get_device_runtime().current_stream().wait_event(qkv_events[1])
-        k, _ = ops.causal_conv1d(
-            x=k,
-            weight=get_parameter_local_cp(self.k_conv1d.weight, dim=0).squeeze(1),
-            bias=get_parameter_local_cp(self.k_conv1d.bias, dim=0)
-            if self.k_conv1d.bias is not None
-            else None,
-            activation=self.k_conv1d.activation,
-            initial_state=None,
-            output_final_state=False,
-            packed_params=packed_params,
-        )
+        k = conv_forward(k, self.k_conv1d)
         if sp_size > 1 and not use_ascendc_cp:
             get_device_runtime().current_stream().wait_event(qkv_events[2])
-        v, _ = ops.causal_conv1d(
-            x=v,
-            weight=get_parameter_local_cp(self.v_conv1d.weight, dim=0).squeeze(1),
-            bias=get_parameter_local_cp(self.v_conv1d.bias, dim=0)
-            if self.v_conv1d.bias is not None
-            else None,
-            activation=self.v_conv1d.activation,
-            initial_state=None,
-            output_final_state=False,
-            packed_params=packed_params,
-        )
+        v = conv_forward(v, self.v_conv1d)
 
         g = g.unflatten(-1, (-1, self.head_dim))
 
