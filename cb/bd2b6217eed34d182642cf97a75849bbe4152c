@@ -1,0 +1,34 @@
+src/torchturbo/runtime/base.py
+  s_9208b376151a0f::t_f4d6f57a22d0b5 25,28
+  s_9208b376151a0f::t_411d30c3cd1451 14-16
+src/torchturbo/runtime/cuda.py
+  s_9208b376151a0f::t_086bd53c08dd58 26-27
+tests/runtime/test_runtime.py
+  s_9208b376151a0f::t_be4ac21e73e4aa 395
+  s_9208b376151a0f::t_61d40a14d72b9a 322-327
+tests/engine/test_engine_config_loading.py
+  s_9208b376151a0f::t_b4b3badf8083f4 232-244
+src/torchturbo/engine/config.py
+  s_9208b376151a0f::t_75188635e4eb4a 1399-1402
+src/torchturbo/runtime/npu.py
+  s_9208b376151a0f::t_e150c67abc1a72 130-131
+scripts/runs/config_example.yaml
+  s_9208b376151a0f::t_d2aa083dcdc43e 128-129,132-133
+  s_9208b376151a0f::t_558d8a500629c8 123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "cbbd2b6217eed34d182642cf97a75849bbe4152c",
+  "prompts": {},
+  "sessions": {
+    "s_9208b376151a0f": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "aaf34f8b-6d22-4ef5-8ccb-2d7c7f5577c4",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "Chenxi Qian <chenxi.qian.cq@outlook.com>"
+    }
+  }
+}
