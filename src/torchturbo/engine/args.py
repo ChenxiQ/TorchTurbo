@@ -169,6 +169,7 @@ class TorchTurboArgs:
     optimizer_name: str | None = None
     use_deterministic_algorithms: bool = False
     sp_size: int | None = None
+    use_fla_kcp_ascend: bool | None = None
     ep_size: int | None = None
     gbs: int | None = None
     gradient_checkpointing: bool = True
@@ -321,6 +322,19 @@ _TURBO_ARG_SPECS: tuple[TurboArgSpec, ...] = (
         type=int,
         metavar="SIZE",
         help="Sequence parallelism group size. Replaces TORCH_TURBO_SP_SIZE.",
+    ),
+    TurboArgSpec(
+        name="use_fla_kcp_ascend",
+        args_name="use_fla_kcp_ascend",
+        cli_name="--tt_use_fla_kcp_ascend",
+        env_name="TORCH_TURBO_USE_FLA_KCP_ASCEND",
+        config_path="parallel_plan.use_fla_kcp_ascend",
+        type=string_to_bool,
+        metavar="BOOL",
+        help=(
+            "Use AscendC AllGather KCP instead of Ulysses All2All when "
+            "sp_size > 1. The two are mutually exclusive."
+        ),
     ),
     TurboArgSpec(
         name="ep_size",
